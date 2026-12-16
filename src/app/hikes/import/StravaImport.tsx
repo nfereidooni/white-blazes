@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { readStravaArchive, type StravaActivity } from "@/lib/strava";
-import { importTrack, previewTracks, type Preview } from "./actions";
+import { findsMore } from "@/lib/gaps";
+import { importTrack, previewTracks, rematchTrack, type Preview } from "./actions";
 
 type Row = {
   activity: StravaActivity;
@@ -25,6 +26,13 @@ const BATCH = 5;
 
 const fmtDate = (iso: string | null) =>
   iso ? new Date(`${iso}T12:00:00`).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" }) : "No date";
+
+function importLabel(adds: number, updates: number) {
+  const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
+  if (!updates) return `Import ${n(adds, "hike", "hikes")}`;
+  if (!adds) return `Update ${n(updates, "hike", "hikes")}`;
+  return `Import ${n(adds, "hike", "hikes")}, update ${updates}`;
+}
 
 export function StravaImport() {
   const router = useRouter();
@@ -64,7 +72,8 @@ export function StravaImport() {
           found.push({
             activity: chunk[k],
             preview: p,
-            include: !p.duplicate,
+            // New hikes, and imported ones that better matching would add trail to.
+            include: !p.duplicate || findsMore(p),
             replaceId: match?.id ?? "",
             club: match?.isClubHike ?? false,
           });
@@ -80,7 +89,10 @@ export function StravaImport() {
   }
 
   const update = (i: number, patch: Partial<Row>) => setRows((rs) => rs.map((r, k) => (k === i ? { ...r, ...patch } : r)));
-  const chosen = rows.filter((r) => r.include && !r.preview.duplicate);
+  // An already-imported hike can only be chosen to update its km.
+  const canChoose = (r: Row) => !r.preview.duplicate || findsMore(r.preview);
+  const chosen = rows.filter((r) => r.include && canChoose(r));
+  const updates = chosen.filter((r) => r.preview.duplicate).length;
 
   async function onImport() {
     setFailures([]);
@@ -89,20 +101,30 @@ export function StravaImport() {
     for (let i = 0; i < chosen.length; i++) {
       setPhase({ kind: "importing", done: i, total: chosen.length });
       const r = chosen[i];
-      const res = await importTrack(
-        {
-          source: "strava",
-          externalId: r.activity.activityId,
-          lats: r.activity.track.lats,
-          lons: r.activity.track.lons,
-          date: r.activity.date,
-          name: r.activity.name,
-          walkedKm: r.activity.track.walkedKm,
-          isClubHike: r.club,
-          replaceId: r.replaceId || null,
-        },
-        false,
-      );
+      const dup = r.preview.duplicate;
+      const res = dup
+        ? await rematchTrack({
+            source: "strava",
+            externalId: r.activity.activityId,
+            lats: r.activity.track.lats,
+            lons: r.activity.track.lons,
+            date: r.activity.date,
+            hikeId: dup.id,
+          })
+        : await importTrack(
+            {
+              source: "strava",
+              externalId: r.activity.activityId,
+              lats: r.activity.track.lats,
+              lons: r.activity.track.lons,
+              date: r.activity.date,
+              name: r.activity.name,
+              walkedKm: r.activity.track.walkedKm,
+              isClubHike: r.club,
+              replaceId: r.replaceId || null,
+            },
+            false,
+          );
       if ("error" in res) failed.push(`${r.activity.name}: ${res.error}`);
       else doneIds.add(r.activity.activityId);
     }
@@ -111,7 +133,14 @@ export function StravaImport() {
       setRows((rs) =>
         rs.map((r) =>
           doneIds.has(r.activity.activityId)
-            ? { ...r, include: false, preview: { ...r.preview, duplicate: { name: r.activity.name, hikedOn: r.activity.date ?? "" } } }
+            ? {
+                ...r,
+                include: false,
+                preview: {
+                  ...r.preview,
+                  duplicate: { id: "", name: r.activity.name, hikedOn: r.activity.date ?? "", onTrailKm: r.preview.onTrailKm },
+                },
+              }
             : r,
         ),
       );
@@ -184,13 +213,15 @@ export function StravaImport() {
             <ul className="import-list">
               {rows.map((r, i) => {
                 const dup = r.preview.duplicate;
+                const canUpdate = findsMore(r.preview);
+                const done = dup && !canUpdate;
                 return (
-                  <li key={r.activity.activityId} className={dup ? "is-dup" : ""}>
+                  <li key={r.activity.activityId} className={done ? "is-dup" : ""}>
                     <label className="choice choice-top">
                       <input
                         type="checkbox"
-                        checked={r.include && !dup}
-                        disabled={!!dup}
+                        checked={r.include && !done}
+                        disabled={!!done}
                         onChange={(e) => update(i, { include: e.target.checked })}
                       />
                       <span>
@@ -199,7 +230,13 @@ export function StravaImport() {
                           {fmtDate(r.activity.date)} · {r.preview.onTrailKm.toFixed(1)} km on the trail ·{" "}
                           {r.preview.stretches.map((s) => `${s.section} km ${s.from.toFixed(1)} to ${s.to.toFixed(1)}`).join(", ")}
                         </span>
-                        {dup && <span className="tag">already imported</span>}
+                        {done && <span className="tag">already imported</span>}
+                        {dup && canUpdate && (
+                          <span className="hint block">
+                            Already in your log with {dup.onTrailKm.toFixed(1)} km. Better matching now finds{" "}
+                            {r.preview.onTrailKm.toFixed(1)} km. Update keeps its name and details.
+                          </span>
+                        )}
                       </span>
                     </label>
                     {!dup && r.include && (
@@ -242,7 +279,7 @@ export function StravaImport() {
 
           <div className="actions">
             <button type="button" className="primary" disabled={!chosen.length} onClick={onImport}>
-              Import {chosen.length} {chosen.length === 1 ? "hike" : "hikes"}
+              {importLabel(chosen.length - updates, updates)}
             </button>
             <Link href="/" className="secondary">
               Cancel

@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { avatarUrl } from "@/lib/avatar";
-import { closestGap, parseMulti, parseRange, type Segment } from "@/lib/gaps";
+import { closestGap, markHikedHref, parseMulti, parseRange, type Segment } from "@/lib/gaps";
 import { SiteHeader } from "@/components/SiteHeader";
 import { Footer } from "@/components/Footer";
 import { GetStarted } from "@/components/GetStarted";
@@ -283,9 +283,14 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ y
                     ? `A ${km1(gap.to - gap.from)} km stretch between two parts you've already hiked.`
                     : `${km1(gap.to - gap.from)} km to the end of the section.`}
                 </p>
-                <Link href={`/map?s=${gap.sectionSlug}`} className="gap-link">
-                  See it on the map
-                </Link>
+                <div className="gap-links">
+                  <Link href={`/map?s=${gap.sectionSlug}`} className="gap-link">
+                    See it on the map
+                  </Link>
+                  <Link href={markHikedHref(gap.sectionId, gap.from, gap.to)} className="gap-link">
+                    Already hiked it? Mark it
+                  </Link>
+                </div>
               </section>
             )}
 

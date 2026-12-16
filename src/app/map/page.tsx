@@ -9,6 +9,7 @@ import {
   parseRange,
   sectionGaps,
   type Segment,
+  markHikedHref,
 } from "@/lib/gaps";
 import { SiteHeader, HeaderTitle } from "@/components/SiteHeader";
 import { Footer } from "@/components/Footer";
@@ -402,6 +403,11 @@ export default async function MapPage({
                             Math.abs(g.from - gapHere.from) < 0.05 && (
                               <span className="gap-note">Closest gap</span>
                             )}
+                          {chosen && (
+                            <Link href={markHikedHref(chosen.id, g.from, g.to)} className="gap-mark">
+                              Mark as hiked
+                            </Link>
+                          )}
                         </li>
                       ))}
                     </ul>

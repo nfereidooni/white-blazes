@@ -56,6 +56,7 @@ export function HikeForm({
   initial,
   showPlacement,
   currentPlacement,
+  initialKm,
   submitLabel,
 }: {
   action: (prev: HikeFormState, form: FormData) => Promise<HikeFormState>;
@@ -64,13 +65,15 @@ export function HikeForm({
   showPlacement: boolean;
   /** e.g. "Iroquoia km 15.1 to 27.6". Set when editing a hike that's already placed. */
   currentPlacement?: string;
+  /** A stretch to start from, for "Mark as hiked" on a gap. Opens on "Enter km". */
+  initialKm?: { from: number; to: number };
   submitLabel: string;
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   const v = initial ?? {};
   const [trail, setTrail] = useState<"main" | "side">(v.trail ?? "main");
   const placements = currentPlacement ? [{ value: "keep", label: "Keep as is" }, ...BASE_PLACEMENTS] : BASE_PLACEMENTS;
-  const [placement, setPlacement] = useState<string>(currentPlacement ? "keep" : "map");
+  const [placement, setPlacement] = useState<string>(currentPlacement ? "keep" : initialKm ? "km" : "map");
   const [club, setClub] = useState(v.is_club_hike ?? false);
   const hasDetails = [v.walked_km, v.link, v.club_link, v.notes, v.hiked_with, v.start_point, v.end_point].some((x) => x != null && x !== "") ||
     !!v.is_club_hike ||
@@ -148,11 +151,11 @@ export function HikeForm({
             <div className="field-row keep">
               <div className="field">
                 <label htmlFor="km_from">From km</label>
-                <input id="km_from" name="km_from" type="number" min="0" step="0.1" inputMode="decimal" required />
+                <input id="km_from" name="km_from" type="number" min="0" step="0.01" inputMode="decimal" required defaultValue={initialKm?.from ?? ""} />
               </div>
               <div className="field">
                 <label htmlFor="km_to">To km</label>
-                <input id="km_to" name="km_to" type="number" min="0" step="0.1" inputMode="decimal" required />
+                <input id="km_to" name="km_to" type="number" min="0" step="0.01" inputMode="decimal" required defaultValue={initialKm?.to ?? ""} />
               </div>
             </div>
           )}
