@@ -8,6 +8,7 @@ export const parseRange = (r: string) => String(r).slice(1, -1).split(",").map(N
 export type Segment = { sectionId: number; from: number; to: number; startPoint: string | null; endPoint: string | null };
 
 export type GapSuggestion = {
+  sectionId: number;
   sectionName: string;
   sectionSlug: string;
   from: number;
@@ -40,6 +41,7 @@ export function closestGap(
       if (!best || to - from < best.to - best.from) {
         const segs = segments.filter((g) => g.sectionId === s.id);
         best = {
+          sectionId: s.id,
           sectionName: s.name,
           sectionSlug: s.slug,
           from,
@@ -58,12 +60,12 @@ export function closestGap(
   const last = most.covered[most.covered.length - 1];
   if (most.lengthKm - last[1] >= 0.05) {
     const seg = segments.find((g) => g.sectionId === most.id && near(g.to, last[1]) && g.endPoint);
-    return { sectionName: most.name, sectionSlug: most.slug, from: last[1], to: most.lengthKm, fromName: seg?.endPoint ?? null, toName: null, kind: "next" };
+    return { sectionId: most.id, sectionName: most.name, sectionSlug: most.slug, from: last[1], to: most.lengthKm, fromName: seg?.endPoint ?? null, toName: null, kind: "next" };
   }
   const first = most.covered[0];
   if (first[0] >= 0.05) {
     const seg = segments.find((g) => g.sectionId === most.id && near(g.from, first[0]) && g.startPoint);
-    return { sectionName: most.name, sectionSlug: most.slug, from: 0, to: first[0], fromName: null, toName: seg?.startPoint ?? null, kind: "next" };
+    return { sectionId: most.id, sectionName: most.name, sectionSlug: most.slug, from: 0, to: first[0], fromName: null, toName: seg?.startPoint ?? null, kind: "next" };
   }
   return null;
 }
@@ -82,4 +84,20 @@ export function sectionGaps(covered: [number, number][], lengthKm: number, segs:
     g.toName = segs.find((s) => near(s.from, g.to) && s.startPoint)?.startPoint ?? null;
   }
   return gaps;
+}
+
+/**
+ * Whether matching a track again would count noticeably more trail than its
+ * hike does now (an import from before migration 1400's gap bridging).
+ */
+export function findsMore(p: { onTrailKm: number; duplicate: { onTrailKm: number } | null }) {
+  return !!p.duplicate && p.onTrailKm >= p.duplicate.onTrailKm + 0.1;
+}
+
+/**
+ * "Mark as hiked": the hand-logging form, filled in with this stretch. For a
+ * hike that wasn't recorded, or a stretch the matching couldn't place.
+ */
+export function markHikedHref(sectionId: number, from: number, to: number) {
+  return `/hikes/new?section=${sectionId}&from=${from.toFixed(2)}&to=${to.toFixed(2)}`;
 }

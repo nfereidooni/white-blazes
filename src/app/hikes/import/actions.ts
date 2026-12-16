@@ -23,8 +23,12 @@ export type Similar = { id: string; name: string; hikedOn: string; isClubHike: b
 export type Preview = {
   stretches: Stretch[];
   onTrailKm: number;
-  /** Set when this exact file or activity was imported before. */
-  duplicate: { name: string; hikedOn: string } | null;
+  /**
+   * Set when this exact file or activity was imported before. onTrailKm is
+   * what that hike counts now, so a re-import can offer to update it when
+   * better matching finds more trail.
+   */
+  duplicate: { id: string; name: string; hikedOn: string; onTrailKm: number } | null;
   /** Hikes on the same day that cover the same trail, or haven't been placed yet. */
   similar: Similar[];
 };
@@ -48,7 +52,12 @@ async function previewOne(supabase: Supabase, t: TrackInput, names: Map<number, 
   const [match, dup] = await Promise.all([
     supabase.rpc("match_track", { lats: t.lats, lons: t.lons }),
     // Layers 1 and 2: the same file (fingerprint) or the same Strava activity (id).
-    supabase.from("hikes").select("name, hiked_on").eq("source", t.source).eq("external_id", t.externalId).maybeSingle(),
+    supabase
+      .from("hikes")
+      .select("id, name, hiked_on, hike_segments(km)")
+      .eq("source", t.source)
+      .eq("external_id", t.externalId)
+      .maybeSingle(),
   ]);
   if (match.error) throw new Error(match.error.message);
 
@@ -87,7 +96,19 @@ async function previewOne(supabase: Supabase, t: TrackInput, names: Map<number, 
   return {
     stretches,
     onTrailKm: Math.round(stretches.reduce((a, s) => a + (s.to - s.from), 0) * 10) / 10,
-    duplicate: dup.data ? { name: dup.data.name, hikedOn: dup.data.hiked_on } : null,
+    duplicate: dup.data
+      ? {
+          id: dup.data.id,
+          name: dup.data.name,
+          hikedOn: dup.data.hiked_on,
+          onTrailKm: Math.round(
+            ((dup.data.hike_segments ?? []) as { km: string }[]).reduce((a, g) => {
+              const [x, y] = parseRange(g.km);
+              return a + (y - x);
+            }, 0) * 10,
+          ) / 10,
+        }
+      : null,
     similar,
   };
 }
@@ -168,3 +189,23 @@ export async function importTrack(t: ImportInput, goHome = true): Promise<{ erro
   if (goHome) redirect("/");
   return { ok: true };
 }
+
+/**
+ * Match an already-imported hike again with the current rules (rematch_hike,
+ * migration 1400). Only its km ranges change; name, date and details stay.
+ */
+export async function rematchTrack(t: TrackInput & { hikeId: string }): Promise<{ error: string } | { ok: true }> {
+  try {
+    check(t);
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+  if (!/^[0-9a-f-]{36}$/.test(t.hikeId)) return { error: "That hike couldn't be found." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("rematch_hike", { p_hike_id: t.hikeId, lats: t.lats, lons: t.lons });
+  if (error) return { error: error.message };
+  revalidatePath("/");
+  return { ok: true };
+}
+

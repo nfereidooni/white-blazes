@@ -323,6 +323,7 @@ h1, h2 { font-family: var(--font-serif), Georgia, serif; font-weight: 400; margi
 .gap-title { margin: 0; font-family: var(--font-serif), Georgia, serif; font-size: 24px; line-height: 1.2; }
 .gap-detail { margin: 0; font-size: 15px; color: var(--sage); line-height: 1.5; }
 .gap-link, .gap-link:hover { align-self: flex-start; color: var(--cream); padding: 6px 0; }
+.gap-links { display: flex; flex-wrap: wrap; gap: 4px 20px; }
 .hikes-compact li { grid-template-columns: 4.2em minmax(0, 1fr) auto; }
 .calendar-legend { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .calendar-legend .swatch { width: 13px; height: 13px; border-radius: 3px; display: block; }
@@ -391,6 +392,7 @@ a.chip-on, a.chip-on:hover { color: var(--cream); }
 .gap-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 0; border-top: 1px solid var(--rule); }
 .gap-where { font-weight: 600; }
 .gap-note { grid-column: 2; text-align: right; font-size: 13px; color: #8a4f12; }
+.gap-mark { grid-column: 1 / -1; justify-self: start; font-size: 14px; }
 @media (max-width: 600px) { .map-box-tall { height: 420px; } }
 .map-columns > .map-card { flex: 3 1 560px; }
 .map-columns > .stack { flex: 2 1 400px; }

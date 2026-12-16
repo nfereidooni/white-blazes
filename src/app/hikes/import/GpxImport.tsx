@@ -3,12 +3,15 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { parseGpx, type ParsedTrack } from "@/lib/gpx";
-import { importTrack, previewTrack, type Preview } from "./actions";
+import { useRouter } from "next/navigation";
+import { findsMore } from "@/lib/gaps";
+import { importTrack, previewTrack, rematchTrack, type Preview } from "./actions";
 
 const fmtDate = (iso: string) =>
   new Date(`${iso}T12:00:00`).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" });
 
 export function GpxImport() {
+  const router = useRouter();
   const [track, setTrack] = useState<ParsedTrack | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -64,6 +67,25 @@ export function GpxImport() {
     });
   }
 
+  function onUpdate() {
+    const dup = preview?.duplicate;
+    if (!track || !dup) return;
+    setError(null);
+    startSaving(async () => {
+      const res = await rematchTrack({
+        source: "gpx",
+        externalId: track.hash,
+        lats: track.lats,
+        lons: track.lons,
+        date: track.date,
+        hikeId: dup.id,
+      });
+      if ("error" in res) return setError(res.error);
+      router.push("/");
+      router.refresh();
+    });
+  }
+
   return (
     <div className="hike-form">
       <div className="field">
@@ -81,7 +103,18 @@ export function GpxImport() {
         <div className="notice notice-warn" role="status">
           <strong>Already imported.</strong> This file is in your log as &ldquo;{preview.duplicate.name}&rdquo; on{" "}
           {fmtDate(preview.duplicate.hikedOn)}.
-          <Link href="/">Back to your hikes</Link>
+          {findsMore(preview) ? (
+            <>
+              {" "}
+              It counts {preview.duplicate.onTrailKm.toFixed(1)} km now. Better matching finds{" "}
+              {preview.onTrailKm.toFixed(1)} km. Updating keeps its name and details.
+              <button type="button" className="primary" onClick={onUpdate} disabled={saving}>
+                {saving ? "Updating…" : "Update this hike"}
+              </button>
+            </>
+          ) : (
+            <Link href="/">Back to your hikes</Link>
+          )}
         </div>
       )}
 
